@@ -14,6 +14,11 @@ See the GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
+
+html, body {
+	touch-action: manipulation;
+}
+
 body>canvas {
 	display:inline-block;
 	vertical-align: top;
@@ -93,4 +98,8 @@ input[type="range"]::-webkit-slider-thumb {
 
 input[disabled]+label {
 	color:gray
+}
+
+#final-image-container img {
+	background-color:white;
 }

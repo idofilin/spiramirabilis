@@ -91,15 +91,17 @@ void main()
 	if (bool(circhelix)) {
 		float tanLeadAng = tan(lead0);
 		float scale = projmatrix[3][3];
-		float helixR = 0.25*scale;
+		float helixR = 0.5*scale;
 		s = 0.75*scale;
 		spiral = vec3( helixR*revVec, -tanLeadAng*helixR*theta ) + 
 						vec3(0.0, 0.0, scale);
 	}
 
-	vec3 apertureMargin = rotateXYZonAxis(
-			vec3(revVec*0.0, 0.0) + vec3( cos(phi)*revVec, sin(phi) ),
-			vec3(revVec,0.0), -lead);
+	float expnAngle = atan(g);
+	vec3 apertureMargin = rotateXYZonAxis(rotateXYZonAxis(
+				vec3(revVec*0.0, 0.0) + vec3( cos(phi)*revVec, sin(phi) ),
+			vec3(0,0,-1), expnAngle),
+				vec3(revVec,0.0), -lead); 
 	vec3 gencurvepoint = dilation*s*apertureMargin;
     positVec = spiral + gencurvepoint;
 	gl_Position =  projmatrix * rotmatrix * vec4(positVec, 1.0);

@@ -79,7 +79,7 @@ async function setupApp(evt) {
 	const pitchLabel = document.querySelector('#pitch-label');
 	slider.oninput = function(){
 		pitchAngle = Number(this.value); 
-		pitchLabel.innerHTML=`Pitch angle: ${pitchAngle}&deg;`; 
+		pitchLabel.innerHTML=`Pitching angle: ${pitchAngle}&deg;`; 
 		scene();};
 	slider.oninput()
 
@@ -87,7 +87,7 @@ async function setupApp(evt) {
 	const rollLabel = document.querySelector('#roll-label');
 	slider.oninput = function(){
 		rollAngle = Number(this.value); 
-		rollLabel.innerHTML=`Roll angle: ${rollAngle}&deg;`; 
+		rollLabel.innerHTML=`Rolling angle: ${rollAngle}&deg;`; 
 		scene();};
 	slider.oninput()
 
@@ -198,7 +198,7 @@ async function loadShaderPrograms(progress) {
 const fbosize = 1024;
 let shaders;
 let cleanupIsSet = false;
-const thetaN = 512;
+const thetaN = 1512;
 const phiN = 256;
 function initRendering (progs) {
 	shaders = progs;
@@ -243,12 +243,12 @@ function initRendering (progs) {
 	}
 }
 
-const centerS0 = 0.05;
+const centerS0 = 0.004;
 const centerSfin = 1.157035;
 const maxTheta0 =  5.25*twopi;
 const centerW0 = maxTheta0/Math.log(centerSfin/centerS0);
-const dilation = 0.075;
-const centerlineDilation = 0.005625;//0.015*(dilation/0.2);
+const dilation = 0.105;
+const centerlineDilation = 0.005625*1.3;//0.015*(dilation/0.2);
 let zRescale=1.0, zOffset=0.0;
 let projectionMatrix;
 function shellScene(timestamp) {
@@ -494,6 +494,7 @@ function recalcDerivedCoilingParams() {
 		zRescale = zRange*0.5;
 		zOffset = +Cz;
 	}
+	zOffset = zOffset-0.05;
 	resizeCanvasCallback();
 	dispLabel.innerHTML=`&#x1D6FD;&#x2080;=${(centerBeta*rad2deg).toPrecision(3)}&deg;, &#x1D6FC;&#x2080;=${(centerAlpha*rad2deg).toPrecision(3)}&deg;`; 
 	sigmaLabel.innerHTML=`&#x1D70E;: ${sigma}, &#x1D706;<sub>final</sub>=${(leadAngleFin*rad2deg).toPrecision(3)}&deg;`; 
