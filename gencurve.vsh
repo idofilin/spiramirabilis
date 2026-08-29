@@ -34,7 +34,6 @@ uniform float revolutionOffset;
 uniform float zOffset;
 uniform mat4 projmatrix;
 uniform mat4 rotmatrix;
-//uniform int archimedes;
 uniform int circhelix;
 
 float solutionXcoord(float theta, float c, float gamma, float lambda) {
@@ -45,13 +44,6 @@ float solutionXcoord(float theta, float c, float gamma, float lambda) {
 float solutionYcoord(float theta, float c, float gamma, float lambda) {
 /* This is taken from symbolic math solution, using GNU Octave and SymPy */
     return -pow(c, 4.0)*sin(theta)*cos(lambda) + pow(c, 3.0)*gamma*sin(lambda)*sin(theta) + 2.0*pow(c, 3.0)*sin(lambda)*cos(theta) - pow(c, 2.0)*pow(gamma, 2.0)*sin(theta)*cos(lambda) + 3.0*pow(c, 2.0)*gamma*cos(lambda)*cos(theta) + c*pow(gamma, 3.0)*sin(lambda)*sin(theta) + 3.0*c*gamma*sin(lambda)*sin(theta) - 2.0*c*sin(lambda)*cos(theta) + pow(gamma, 3.0)*cos(lambda)*cos(theta) + pow(gamma, 2.0)*sin(theta)*cos(lambda) + gamma*cos(lambda)*cos(theta) + sin(theta)*cos(lambda);
-}
-
-vec3 rotateXYZonAxis(vec3 xyz, vec3 axis, float ang) {
-    float cang = cos(ang);
-    float sang = sin(ang);
-	return xyz*cang + cross(axis, xyz)*sang + 
-           axis*dot(axis, xyz)*(1.0-cang);
 }
 
 void main()
@@ -72,21 +64,12 @@ void main()
 			2.0*pow(g,2.0) + 1.0;
 	float xcoordFactor = solutionXcoord(theta, c, g, lead);
 	float ycoordFactor = solutionYcoord(theta, c, g, lead);
+	float cCompl = sqrt(1.0-c*c);
 	vec3 spiral = g*s * 
 			vec3(xcoordFactor/xydenom, ycoordFactor/xydenom,
-				sqrt(1.0-c*c)*(c*cos(lead) - g*sin(lead))/(pow(c,2.0)+pow(g,2.0)))
+				cCompl*(c*cos(lead) - g*sin(lead))/(pow(c,2.0)+pow(g,2.0)))
 			+ vec3(0.0, 0.0, zOffset);
 
-/*
-	if (bool(archimedes)) {
-		theta = theta*0.8;
-		float R = s;
-		float r = R * sin(beta);
-		spiral = vec3( r*vec2(cos(theta), sin(theta)), 
-							-(1.3*r*r/tan(beta)/tan(beta)) )  + 
-						vec3(0.0, 0.0, zOffset);
-	}
-*/
 
 	if (bool(circhelix)) {
 		float tanLeadAng = tan(lead0);
@@ -98,10 +81,15 @@ void main()
 	}
 
 	float expnAngle = atan(g);
-	vec3 apertureMargin = rotateXYZonAxis(rotateXYZonAxis(
-				vec3(revVec*0.0, 0.0) + vec3( cos(phi)*revVec, sin(phi) ),
-			vec3(0,0,-1), expnAngle),
-				vec3(revVec,0.0), -lead); 
+	vec3 tVec = vec3( 
+		-cos(lead)*sin(theta) + c*sin(lead)*cos(theta),
+		+cos(lead)*cos(theta) + c*sin(lead)*sin(theta),
+		-cCompl*sin(lead)	
+		);
+	vec3 nVec = vec3(-cCompl*revVec, -c);
+	vec3 binVec = normalize(cross(tVec,nVec));
+	vec3 apertureMargin = nVec*sin(phi) + binVec*cos(phi);	
+
 	vec3 gencurvepoint = dilation*s*apertureMargin;
     positVec = spiral + gencurvepoint;
 	gl_Position =  projmatrix * rotmatrix * vec4(positVec, 1.0);
