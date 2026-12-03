@@ -38,6 +38,11 @@ const renderer = new context.Renderer({indexBytesize: sizeof.uint32});
 
 window.addEventListener("DOMContentLoaded", setupApp, false);
 
+function sigmaFromValue (val) {
+	const newval = Math.exp(val);
+	return (newval < 0.0001999)? 0.0 : newval;
+}
+
 let createImageFlag = false;
 let multispiralFlag = false;
 let shellDrawFlag = true;
@@ -45,7 +50,7 @@ let centerlineFlag = true;
 let gencurveFlag = true;
 let planispiralFlag = false;
 let helixFlag = false;
-//let archimedeanFlag = false;
+let arithmeticFlag = false;
 let shellOpacity = 1.0;
 function cot(x) {return 1.0/Math.tan(x)};
 function acot(x) {return Math.atan(1.0/x)};
@@ -53,11 +58,15 @@ let pitchAngle,rollAngle,
 	leadAngle0 = Number(document.getElementById('lead0-slider').value), 
 	leadAngleFin,
 	wTilde = Number(document.getElementById('w-slider').value),
-	sigma = Number(document.getElementById('sigma-slider').value),
+	sigma = sigmaFromValue(Number(document.getElementById('sigma-slider').value)),
+	dilation = Number(document.getElementById('dilation-slider').value),
+	rho = Number(document.getElementById('rho-slider').value),
 	spiralExpansion,
 	leadAngleRate,
 	centerBeta, centerAlpha;
 const sigmaLabel = document.querySelector('#sigma-label');
+const dilationLabel = document.querySelector('#dilation-label');
+const rhoLabel = document.querySelector('#rho-label');
 const dispLabel = document.querySelector('#derived-label');
 
 async function setupApp(evt) {
@@ -111,12 +120,24 @@ async function setupApp(evt) {
 
 	slider = document.getElementById('sigma-slider');
 	slider.oninput = function(){
-		sigma = Number(this.value); 
+		sigma = sigmaFromValue(Number(this.value)); 
 		recalcDerivedCoilingParams();
-		//sigmaLabel.innerHTML=`&#x1D70E;: ${sigma}, d&#x1D706;/d&#x1D703;=${leadAngleRate.toPrecision(3)}`; 
 		scene();};
 	slider.oninput()
 
+	slider = document.getElementById('dilation-slider');
+	slider.oninput = function(){
+		dilation = Number(this.value); 
+		recalcDerivedCoilingParams();
+		scene();};
+	slider.oninput()
+
+	slider = document.getElementById('rho-slider');
+	slider.oninput = function(){
+		rho = Number(this.value); 
+		recalcDerivedCoilingParams();
+		scene();};
+	slider.oninput()
 
 	let checkboxElmnt = document.querySelector("#multispiral-check"); 
 	multispiralFlag=checkboxElmnt.checked;
@@ -166,15 +187,12 @@ async function setupApp(evt) {
 	};
 	const helixCheck = checkboxElmnt;
 
-	checkboxElmnt = document.querySelector("#archishell-check");
-	checkboxElmnt.checked=false;
-	checkboxElmnt.disabled=true;
-	/*
+	checkboxElmnt = document.querySelector("#arithshell-check");
+	arithmeticFlag=checkboxElmnt.checked;
 	checkboxElmnt.onclick = function(){
-		archimedeanFlag=this.checked;
+		arithmeticFlag=this.checked;
 		scene();
 	};
-	*/
 
 	slider = document.getElementById('opacity-slider');
 	const opacLabel = document.querySelector('#opacity-label');
@@ -219,10 +237,6 @@ function initRendering (progs) {
 	gl.enable(gl.CULL_FACE);
 	gl.depthFunc(gl.LEQUAL);
 	gl.enable(gl.DEPTH_TEST);
-	/*
-	gl.enable(gl.SAMPLE_COVERAGE);
-	gl.sampleCoverage(0.75, false);
-	*/
 	gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 	gl.enable(gl.BLEND);
 	gl.clearColor(0.0, 0.0, 0.0, 0.0);
@@ -243,12 +257,12 @@ function initRendering (progs) {
 	}
 }
 
-const centerS0 = 0.004;
+const centerS0 = 0.005;
 const centerSfin = 1.157035;
 const maxTheta0 =  5.25*twopi;
 const centerW0 = maxTheta0/Math.log(centerSfin/centerS0);
-const dilation = 0.105;
-const centerlineDilation = 0.005625*1.3;//0.015*(dilation/0.2);
+const shellWindingOffset = -0.5*Math.PI;
+let centerlineDilation = 0.005625;
 let zRescale=1.0, zOffset=0.0;
 let projectionMatrix;
 function shellScene(timestamp) {
@@ -281,15 +295,18 @@ function shellScene(timestamp) {
 		
 	const illustratioinColorFactor=0.3;
 	gl.uniform1f(prog.fixedcolorFactor, illustratioinColorFactor);
-	gl.uniform1f(prog.revolutionOffset, +0.0*Math.PI);
+	gl.uniform1f(prog.windingOffset, 0.0*Math.PI);
 	/* Draw centerline */
 	if (centerlineFlag) {
 		gl.uniform1f(prog.S0, centerS0);
 		gl.uniform1f(prog.beta, centerBeta);
 		gl.uniform3f(prog.fixedColor, 1.0, 0.0, 0.0 );
-		gl.uniform1f(prog.dilation, centerlineDilation);
+		gl.uniform2f(prog.dilation, centerlineDilation, 1.0);
+		gl.uniform1f(prog.windingOffset, 0.0*Math.PI);
 		gl.uniform1f(prog.alphaOut, 1.0);
+		gl.disable(gl.CULL_FACE);
 		gl.drawElements(gl.TRIANGLE_STRIP, offsets.shellindices.data.length, gl.UNSIGNED_INT, offsets.shellindices.byteoffset);
+		gl.enable(gl.CULL_FACE);
 	}
 
 	/* Draw planispirals */
@@ -299,7 +316,7 @@ function shellScene(timestamp) {
 		gl.uniform1f(prog.beta, Math.PI/2.0);
 		gl.uniform2f(prog.lambda, 0.0, 0.0);
 		gl.uniform3f(prog.fixedColor, 0.0, 0.0, 1.0 );
-		gl.uniform1f(prog.dilation, centerlineDilation/1.5);
+		gl.uniform2f(prog.dilation, centerlineDilation/1.5, 1.0);
 		gl.uniform1f(prog.zOffset, 0.5*projectionMatrix[15]);
 		gl.drawElements(gl.TRIANGLE_STRIP, offsets.shellindices.data.length, gl.UNSIGNED_INT, offsets.shellindices.byteoffset);
 		gl.uniform1f(prog.expansionRate, spiralExpansion);
@@ -314,18 +331,18 @@ function shellScene(timestamp) {
 		gl.uniform1f(prog.alphaOut, 0.85);
 		gl.uniform1f(prog.beta, centerBeta);
 		gl.uniform3f(prog.fixedColor, 0.0, 0.0, 1.0 );
-		gl.uniform1f(prog.dilation, centerlineDilation*3);
+		gl.uniform2f(prog.dilation, centerlineDilation*3, 1.0);
 		gl.drawElements(gl.TRIANGLE_STRIP, offsets.shellindices.data.length, gl.UNSIGNED_INT, offsets.shellindices.byteoffset);
 		gl.uniform1i(prog.circhelix, false);
 	}
 
 	/* Draw shell */
 	gl.uniform1f(prog.S0, centerS0);
-	gl.uniform1f(prog.revolutionOffset, - 0.5*Math.PI);
+	gl.uniform1f(prog.windingOffset, shellWindingOffset);
 	gl.uniform1f(prog.beta, centerBeta);
 	gl.uniform3f(prog.fixedColor, 1.0, 1.0, 1.0 );
 	gl.uniform1f(prog.fixedcolorFactor, 0.7);
-	gl.uniform1f(prog.dilation, dilation);
+	gl.uniform2f(prog.dilation, dilation, rho);
 	gl.uniform1f(prog.alphaOut, shellOpacity);
 	if (multispiralFlag) {
 		gl.uniform1i(prog.multispiral, true);
@@ -359,7 +376,7 @@ function shellScene(timestamp) {
 		gl.disable(gl.CULL_FACE);
 		gl.uniform3f(prog.fixedColor, 1.0, 0.0, 0.0 );
 		gl.uniform1f(prog.fixedcolorFactor, 0.5);
-		gl.uniform1f(prog.dilation, dilation);
+		gl.uniform2f(prog.dilation, dilation, rho);
 		gl.uniform1f(prog.alphaOut, 0.9);
 		for (let i of Array(30).fill().map((e,i)=>Math.round(2 + Math.E*Math.PI*i + 0.2*i**2))) {
 			gl.drawElements(gl.TRIANGLE_STRIP, 
@@ -369,7 +386,7 @@ function shellScene(timestamp) {
 					offsets.shellindices.byteoffset
 			);
 		}
-		gl.uniform1f(prog.revolutionOffset, 0.0*Math.PI);
+		gl.uniform1f(prog.windingOffset, 0.0*Math.PI);
 		gl.drawElements(gl.TRIANGLE_STRIP, 
 			(phiN+1)*2, 
 			gl.UNSIGNED_INT, 
@@ -423,6 +440,7 @@ function resizeCanvasCallback (e) {
 	gl.uniformMatrix4fv(shaders.shell.projmatrix, false, projectionMatrix);
 	scene();
 }
+
 function calcProjection (ratio=1.0) {
 	let P = Transform.identity();
 	P[0] = (ratio < 1.0) ? ratio : 1.0;
@@ -453,61 +471,70 @@ function imageFromFBO (fbo) {
 function clamp(x,xmin,xmax) {return Math.min(Math.max(xmin,x),xmax)};
 function recalcDerivedCoilingParams() {	
 	let zMin,zMax,rMax,zRange
-	let maxTheta =  maxTheta0*wTilde/centerW0;
-	spiralExpansion = 1.0/wTilde;
-	leadAngleRate = sigma/Math.sqrt(1+sigma**2);
-	centerBeta = Math.atan(spiralExpansion / 
+	const maxTheta =  maxTheta0*wTilde/centerW0,
+		g = spiralExpansion = 1.0/wTilde,
+		c = leadAngleRate = sigma/Math.sqrt(1+sigma**2),
+		cCompl = 1.0/Math.sqrt(1+sigma**2),
+		psi = Math.atan(g),
+		denom = g**2+c**2,
+		s = centerS0*Math.exp(g*maxTheta);
+
+	function zOfTheta(theta) {
+		return centerS0 * Math.exp(g*theta) *
+			( g**2/denom*Math.sin(leadAngle0+c*theta) - 
+				c*g/denom*Math.cos(leadAngle0+c*theta) );
+	}
+
+	const leadAngleFin = leadAngle0 + leadAngleRate*maxTheta,
+		translation0 = cCompl*Math.sin(leadAngle0),
+		translationFin = cCompl*Math.sin(leadAngleFin);
+	let z0 =  zOfTheta(0),
+		zFin = zOfTheta(maxTheta);
+	let apsize0 = centerS0*dilation, 
+		shellWindingFactor = Math.exp(g*shellWindingOffset),
+		apsize = s*dilation*shellWindingFactor;
+
+	const sinRoot1 = Math.floor(leadAngleFin/Math.PI)*Math.PI,
+		sinRoot2 = sinRoot1 - Math.PI,
+		windingRoot1 = (sinRoot1-leadAngle0)/c,
+		windingRoot2 = (sinRoot2-leadAngle0)/c,
+		zRoot1 = zOfTheta(windingRoot1),
+		zRoot2 = zOfTheta(windingRoot2);
+	
+	const seqMin = (ary) => ary.reduce((x,a)=>Math.min(x,a), +Infinity), 
+		seqMax = (ary) => ary.reduce((x,a)=>Math.max(x,a), -Infinity);
+	zMin = (windingRoot2>0)?  Math.min(zRoot1,zRoot2) :
+				(windingRoot1>0)? seqMin([z0,zFin,zRoot1]) : 
+					Math.min(z0,zFin);
+	zMax = (windingRoot2>0)?  Math.max(zRoot1,zRoot2) :
+				(windingRoot1>0)? seqMax([z0,zFin,zRoot1]) : 
+					Math.max(z0,zFin);
+
+	let rRange = s*(1-Math.exp(-g*Math.PI)) * 2.0/Math.PI + 1.0*apsize;
+	//console.log(`${zMin} ${zMax}`);
+	zRange =  (zMax - zMin) + 1.0*apsize;
+	zRange = (zRange > rRange)? zRange : rRange;
+	zRescale = zRange * 0.6;
+	zOffset = (zMin+zMax)/2.0;
+
+	resizeCanvasCallback();
+	let centerBeta = Math.atan(spiralExpansion / 
 			Math.sqrt(1+spiralExpansion**2) *
 			cot(leadAngle0));
 	centerAlpha = acot(spiralExpansion/Math.sin(centerBeta));
-	let c=leadAngleRate, 
-		g = spiralExpansion,
-		denom = g**2+c**2;
-	let Cz = centerS0*(g**2/denom*Math.sin(leadAngle0) -
-		c*g/denom*Math.cos(leadAngle0));
-	let s = centerS0*Math.exp(g*maxTheta);
-	let apsize0 = centerS0*dilation, 
-		apsize = s*dilation;
-	leadAngleFin = leadAngle0 + leadAngleRate*maxTheta;
-	let apsizeExtra = clamp(Math.abs(leadAngleFin/halfpi),1.0,1.0)*apsize;
-	let zCurrent =  s*g * (
-		Math.sin(leadAngleFin)*g/denom - 
-		c/denom*Math.cos(leadAngleFin));
-	let z180 = s*g*c/denom;
-	let zBound = s*g/Math.sqrt(denom);
-	if (leadAngleFin <= Math.PI) {
-		zMax = apsizeExtra + zCurrent;
-		zMin = -apsize0;
-		zRange = zMax - zMin;
-		zRescale = zRange*0.5;
-		zOffset = +Cz + 1.0*zRescale;
-	} else if (zCurrent >= 0 && leadAngleFin < twopi){
-		zMax = apsizeExtra + z180;
-		zMin = -apsize0;
-		zRange = zMax - zMin;
-		zRescale = zRange*0.5;
-		zOffset = +Cz + 1.0*zRescale;
-	} else {
-		zMax = apsizeExtra + z180; 
-		zMin = -z180 - apsizeExtra;
-		zRange = zMax - zMin;
-		zRescale = zRange*0.5;
-		zOffset = +Cz;
-	}
-	zOffset = zOffset-0.05;
-	resizeCanvasCallback();
 	dispLabel.innerHTML=`&#x1D6FD;&#x2080;=${(centerBeta*rad2deg).toPrecision(3)}&deg;, &#x1D6FC;&#x2080;=${(centerAlpha*rad2deg).toPrecision(3)}&deg;`; 
-	sigmaLabel.innerHTML=`&#x1D70E;: ${sigma}, &#x1D706;<sub>final</sub>=${(leadAngleFin*rad2deg).toPrecision(3)}&deg;`; 
+	sigmaLabel.innerHTML=`&#x1D70E;: ${sigma.toPrecision(2)}, &#x1D706;<sub>final</sub>=${(leadAngleFin*rad2deg).toPrecision(4)}&deg;`; 
+	dilationLabel.innerHTML=`Aperture dilation, q: ${dilation.toPrecision(2)}`; 
+	rhoLabel.innerHTML=`Aperture ratio, &#x1D70C;=b\/a: ${rho.toPrecision(2)}`; 
+
+	centerlineDilation = dilation*shellWindingFactor/10.0; 
 }
 
 function scene() {
 	const prog = shaders.shell;
-	//gl.uniform1i(prog.archimedes, archimedeanFlag);
+	gl.uniform1i(prog.arithmetic, arithmeticFlag);
 	gl.uniform1i(prog.circhelix, false);
 	gl.uniform1i(prog.multispiral, false);
-	gl.uniform1f(prog.thetaFactor, wTilde/centerW0);
-	//console.log(wTilde/centerW0);
+	gl.uniform3f(prog.thetaFactor, wTilde/centerW0, maxTheta0, wTilde/centerW0*maxTheta0 );
 	renderer.animate(shellScene);
 }
-
-

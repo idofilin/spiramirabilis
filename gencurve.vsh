@@ -21,20 +21,21 @@ precision highp float;
 in vec2 coord;
 
 smooth centroid out vec3 positVec;
-smooth centroid out vec3 normalVec;
+smooth centroid out vec3 surfaceNormal;
 smooth centroid out vec2 thetaphi;
 
 uniform vec2 lambda;
-uniform float thetaFactor;
+uniform vec3 thetaFactor;
 uniform float expansionRate;
 uniform float beta;
 uniform float S0;
-uniform float dilation;
-uniform float revolutionOffset;
+uniform vec2 dilation;
+uniform float windingOffset;
 uniform float zOffset;
 uniform mat4 projmatrix;
 uniform mat4 rotmatrix;
 uniform int circhelix;
+uniform int arithmetic;
 
 float solutionXcoord(float theta, float c, float gamma, float lambda) {
 /* This is taken from symbolic math solution, using GNU Octave and SymPy */
@@ -46,14 +47,22 @@ float solutionYcoord(float theta, float c, float gamma, float lambda) {
     return -pow(c, 4.0)*sin(theta)*cos(lambda) + pow(c, 3.0)*gamma*sin(lambda)*sin(theta) + 2.0*pow(c, 3.0)*sin(lambda)*cos(theta) - pow(c, 2.0)*pow(gamma, 2.0)*sin(theta)*cos(lambda) + 3.0*pow(c, 2.0)*gamma*cos(lambda)*cos(theta) + c*pow(gamma, 3.0)*sin(lambda)*sin(theta) + 3.0*c*gamma*sin(lambda)*sin(theta) - 2.0*c*sin(lambda)*cos(theta) + pow(gamma, 3.0)*cos(lambda)*cos(theta) + pow(gamma, 2.0)*sin(theta)*cos(lambda) + gamma*cos(lambda)*cos(theta) + sin(theta)*cos(lambda);
 }
 
+float arithArclength(float u) {
+	float uFactor = sqrt(1.0+u*u); 
+	return u*uFactor + log(u + uFactor);
+}
+
 void main()
 {
 	float g = expansionRate;
 	float lead0 = lambda.x;
 	float c = lambda.y;
-	float theta = (coord.x + revolutionOffset)*thetaFactor;
+	float theta = coord.x*thetaFactor.x + windingOffset;
+	float maxTheta = thetaFactor.z;	
 	float phi = coord.y;
-	
+	float q = dilation.x;
+	float rho = dilation.y;
+
 	float s = S0*exp(g*theta);
 	float lead = lead0 + c*theta;
 	vec2 revVec = vec2(cos(theta), sin(theta));
@@ -65,35 +74,61 @@ void main()
 	float xcoordFactor = solutionXcoord(theta, c, g, lead);
 	float ycoordFactor = solutionYcoord(theta, c, g, lead);
 	float cCompl = sqrt(1.0-c*c);
+	float c2g2 = pow(c,2.0) + pow(g,2.0);
 	vec3 spiral = g*s * 
 			vec3(xcoordFactor/xydenom, ycoordFactor/xydenom,
-				cCompl*(c*cos(lead) - g*sin(lead))/(pow(c,2.0)+pow(g,2.0)))
-			+ vec3(0.0, 0.0, zOffset);
+				cCompl*(c*cos(lead) - g*sin(lead))/c2g2
+				) + 
+			vec3(0.0, 0.0, zOffset);
 
-
-	if (bool(circhelix)) {
-		float tanLeadAng = tan(lead0);
-		float scale = projmatrix[3][3];
-		float helixR = 0.5*scale;
-		s = 0.75*scale;
-		spiral = vec3( helixR*revVec, -tanLeadAng*helixR*theta ) + 
-						vec3(0.0, 0.0, scale);
-	}
-
-	float expnAngle = atan(g);
 	vec3 tVec = vec3( 
 		-cos(lead)*sin(theta) + c*sin(lead)*cos(theta),
 		+cos(lead)*cos(theta) + c*sin(lead)*sin(theta),
 		-cCompl*sin(lead)	
 		);
 	vec3 nVec = vec3(-cCompl*revVec, -c);
-	vec3 binVec = normalize(cross(tVec,nVec));
-	vec3 apertureMargin = nVec*sin(phi) + binVec*cos(phi);	
 
-	vec3 gencurvepoint = dilation*s*apertureMargin;
+	if ( bool(circhelix) || bool(arithmetic) ) {
+		float tanLeadAng = tan(lead0);
+		float scale = projmatrix[3][3];
+		float leadScaler = sqrt(1.0+tanLeadAng*tanLeadAng);
+		float arithScaler = 1.0/sqrt(1.0+theta*theta);
+		if (bool(circhelix)) { 
+			float helixR = 0.25*scale;
+			s = scale;
+			spiral = vec3( helixR*revVec, -tanLeadAng*helixR*theta ) + 
+						vec3(0.0, 0.0,
+								tanLeadAng*helixR*maxTheta/2.0);
+		} else {
+			float maxS = S0*exp(g*maxTheta)*(1.0+q);
+			float maxArithS = leadScaler/2.0 * arithArclength(maxTheta);
+			float rate = maxS / maxArithS;
+			spiral = vec3( rate*theta*revVec, 
+							-tanLeadAng*rate/2.0*arithArclength(theta) ) 
+						+ vec3(0.0, 0.0,
+								tanLeadAng*rate/4.0*arithArclength(thetaFactor.z));
+			s = rate/2.0 * leadScaler* arithArclength(theta);
+			s = maxS*theta/maxTheta; 
+		}
+		tVec = vec3( arithScaler*vec2(revVec.x - theta*revVec.y, 
+					revVec.y + theta*revVec.x),
+				-tanLeadAng)/leadScaler; 
+		nVec = vec3( -revVec.y - theta*revVec.x, 
+				revVec.x - theta*revVec.y,
+				0.0) * arithScaler;
+	}
+
+	vec3 binVec = normalize(cross(tVec,nVec));
+	float cphi = cos(phi) ;
+	float sphi = sin(phi);
+	vec3 apertureMargin = nVec*cphi + binVec*sphi;	
+
+	float ellipseR = rho/sqrt(rho*rho*cphi*cphi + sphi*sphi);
+	vec3 gencurvepoint = q*s*ellipseR*apertureMargin;
     positVec = spiral + gencurvepoint;
 	gl_Position =  projmatrix * rotmatrix * vec4(positVec, 1.0);
-	normalVec = (rotmatrix * vec4( apertureMargin, 1.0) ).xyz ;     
+	vec3 marginNormal = normalize(rho*nVec*cphi + binVec*sphi);	
+	surfaceNormal = (rotmatrix * vec4( marginNormal, 1.0) ).xyz ;     
 	thetaphi = vec2(theta, phi);
 }
 

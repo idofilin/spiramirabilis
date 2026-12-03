@@ -19,7 +19,7 @@ precision highp float;
 #define PI 3.141592653589793238462643383279502884
 
 smooth centroid in vec3 positVec;
-smooth centroid in vec3 normalVec;
+smooth centroid in vec3 surfaceNormal;
 smooth centroid in vec2 thetaphi;
 
 out vec4 fragment_color;
@@ -55,7 +55,8 @@ void main(void)
 				vec4(multispiralColors[multispiralIndex],1.0);
 		outgoingColor = multispiralColor;
 	} else {
-		float directLightFactor = abs(dot(lightVector, normalize(normalVec)));
+		float directLightFactor = abs(dot(lightVector,
+					normalize(surfaceNormal)));
 		vec3 directLightColor = lightcolor*mix(1.0 - directLightFactor, directLightFactor, gl_FrontFacing);
 		vec3 shellColor = mix(0.8, 1.0, gl_FrontFacing) * 
 			mix( directLightColor, fixedColor, fixedcolorFactor );
